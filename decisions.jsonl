@@ -1,1 +1,1 @@
-{"decision":"Rank routes by total positive trip-minutes, after comparing the per-trip alternative.","quote":"Total trip-minutes (Recommended)","anchor":"User answer to the ranking question in the follow-up session after both ranking comparisons"}
+{"decision":"Withhold REC-114 revision until the 4xx vehicle mapping is known; rank by total positive trip-minutes.","quote":"1. withhold rec-114 revision.\n2. **total positive trip-minutes**  \n","anchor":"Fresh review session, user message at JSONL line 72"}

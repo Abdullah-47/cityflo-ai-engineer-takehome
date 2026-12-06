@@ -33,11 +33,9 @@ def _data() -> tuple[pd.DataFrame, dict[str, object]]:
     trips = trips.merge(timetable[["route", "revised_runtime_min", "effective_date"]], on="route", how="left")
 
     # REC-114: apply v2 only where both its route entry and the 4xx series apply.
-    revised = (
-        trips["vehicle_series"].eq(4)
-        & trips["revised_runtime_min"].notna()
-        & trips["scheduled_departure"].dt.normalize().ge(trips["effective_date"])
-    )
+    # The export contains only the last two digits, so 4xx membership cannot
+    # be inferred. Withhold revisions until an authoritative mapping exists.
+    revised = pd.Series(False, index=trips.index)
     trips["runtime_min"] = trips["scheduled_runtime_min"]
     trips.loc[revised, "runtime_min"] = trips.loc[revised, "revised_runtime_min"]
     trips["lateness_min"] = (
@@ -60,6 +58,7 @@ def _data() -> tuple[pd.DataFrame, dict[str, object]]:
         "unexpected_timezone_rows": int(trips["tz_offset"].ne("+05:30").sum()),
         "arrival_before_departure_rows": int((trips["actual_arrival"] < trips["scheduled_departure"]).sum()),
         "rec_114_revised_rows": int(revised.sum()),
+        "rec_114_status": "Withheld: vehicle class hundreds digit is unavailable; results are provisional pending an authoritative 4xx mapping.",
         "exclusion_rule": "Exclude unparseable timestamps, non-IST offsets and arrivals before scheduled departure; preserve valid incident delays. Counts may overlap.",
     }
     return valid, quality

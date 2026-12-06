@@ -15,7 +15,7 @@ R-17 is also **incident late** (not persistent). All other routes are **on time*
 ## Reproducible rule
 
 1. Calculate lateness as `actual_arrival - (scheduled_departure + applicable_runtime)`.
-2. Use the REC-114 revised timetable only when a row is both in vehicle series 4 and has a matching route/effective-date revision. This input contains zero such matching rows; the server exposes that fact rather than silently applying an unrelated timetable row.
+2. Withhold REC-114 revisions until Ops provides an authoritative mapping to 4xx vehicles. The export gives only the last two digits of vehicle class, so membership cannot be determined. These verdicts are provisional and must be recomputed when the mapping arrives.
 3. Exclude rows with unparseable timestamps, an offset other than `+05:30`, or arrival before scheduled departure: 43 of 5,292 rows. There are 24 malformed arrivals, one offset mismatch, and 19 before-departure arrivals; one row overlaps the latter two categories. Do not trim valid high-lateness rows.
 4. Call a route **persistent late** only if its weekly median is over 5 minutes *and* more than half of its operating-day medians are over 5 minutes. Call a route **incident late** if a route/day has at least 10 valid trips over 5 minutes. A persistent verdict takes precedence where both apply.
 5. Rank by total positive delay-minutes on valid rows; ties use route code order. This measures trip-weighted weekly burden and favors routes with more trips. As a sensitivity check, average positive delay per valid trip gives the same top three: R-35 (9.05 minutes), R-14 (8.07), R-33 (5.53); the next route changes from R-17 to R-26.
@@ -30,17 +30,21 @@ R-17 is also **incident late** (not persistent). All other routes are **on time*
 
 ## Consequential calls
 
+### REC-114 uncertainty
+
+The signed-off convention requires revised runtimes for 4xx vehicles, but the supplied identifier cannot establish membership. Withholding revisions risks a wrong incentive or refund decision; do not treat the provisional verdicts as reconciled. As a stress test, applying the R-14 revised runtime to every valid R-14 trip on or after August 5 (not an assertion that all are 4xx) changes its median from 8 to 4, days above five from 7 to 2, and positive delay from 952 to 588 minutes. It would no longer be persistent late. An authoritative mapping and corrected rerun would change the call.
+
 ### 1. Preserve R-35’s extreme day and rank it first
 
 - **Rule:** valid high delays remain in the evidence; a route/day with at least 10 trips over five minutes is an incident. Rank weekly burden using the sum of positive delay-minutes.
-- **Break case:** `T1-04521` on R-35 is 61 minutes late. A naive robust rule that discarded it (or the 2026-08-05 cluster) would clear R-35 because its weekly median is only 2 minutes. I keep it because 19 independently reported R-35 trips were 36–61 minutes late that day, and the ops log independently records a western-corridor waterlogging diversion that morning.
+- **Break case:** `T1-04521` on R-35 is 61 minutes late. A naive robust rule that discarded the 2026-08-05 cluster would clear R-35 because its weekly median is only 2 minutes. I keep it because 19 trip records show 36–61 minutes of delay that day. The ops log reports a western-corridor diversion that morning, but does not identify R-35 or explain all-day delays; it is context, not proof of cause or independent validation of the device clocks.
 - **Cost and who pays:** calling it an incident puts 975 of R-35’s 1,194 positive delay-minutes into a rider-impact conversation and likely refund handling; calling it a persistent route failure would instead unfairly threaten a depot head’s incentive for a weather/disruption day.
 - **What changes my mind:** if the 19 device records resolve to a common clock/configuration error, or an independent completion source shows arrivals within five minutes, remove the incident. If the same pattern occurs on a second operating day, escalate it to recurring route performance.
 
 ### 2. Flag R-14 as persistent, despite no spectacular individual trip
 
 - **Rule:** weekly median above five minutes plus more than half of day medians above five minutes.
-- **Break case:** `T1-01784` is only 18 minutes late—the worst single R-14 observation—not an extraordinary outlier. The rule deliberately calls R-14 late because its failure is repeated: daily medians are 6–9 minutes on all seven days and 85/119 trips exceed five minutes.
+- **Break case:** `T1-01784` is only 18 minutes late—the worst single R-14 observation—not an extraordinary outlier. The rule deliberately calls R-14 late because its failure is repeated: daily medians are 6–9 minutes on all seven days and 85/118 valid trips exceed five minutes.
 - **Cost and who pays:** a persistent-late call exposes the R-14 depot head to an incentive consequence, but clearing it would leave 952 delay-minutes across 118 valid trips for riders and the refund queue to absorb. The repeated pattern makes the false-clear cost larger.
 - **What changes my mind:** corrected schedule data showing a timetable shift of at least three minutes across the week, or a reprocessed GPS feed that moves the weekly median to five minutes or less, clears the flag.
 
