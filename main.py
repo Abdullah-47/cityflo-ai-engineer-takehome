@@ -45,7 +45,12 @@ def _data() -> tuple[pd.DataFrame, dict[str, object]]:
         - (trips["scheduled_departure"] + pd.to_timedelta(trips["runtime_min"], unit="min"))
     ).dt.total_seconds() / 60
 
-    valid = trips[trips["actual_arrival"].notna() & trips["tz_offset"].eq("+05:30")].copy()
+    valid = trips[
+        trips["actual_arrival"].notna()
+        & trips["scheduled_departure"].notna()
+        & trips["tz_offset"].eq("+05:30")
+        & trips["actual_arrival"].ge(trips["scheduled_departure"])
+    ].copy()
     valid["service_date"] = valid["scheduled_departure"].dt.strftime("%Y-%m-%d")
     quality = {
         "input_rows": int(len(trips)),
@@ -53,8 +58,9 @@ def _data() -> tuple[pd.DataFrame, dict[str, object]]:
         "excluded_rows": int(len(trips) - len(valid)),
         "unparseable_arrival_rows": int(trips["actual_arrival"].isna().sum()),
         "unexpected_timezone_rows": int(trips["tz_offset"].ne("+05:30").sum()),
+        "arrival_before_departure_rows": int((trips["actual_arrival"] < trips["scheduled_departure"]).sum()),
         "rec_114_revised_rows": int(revised.sum()),
-        "exclusion_rule": "Exclude unparseable arrivals and any device offset other than +05:30; preserve valid incident delays.",
+        "exclusion_rule": "Exclude unparseable timestamps, non-IST offsets and arrivals before scheduled departure; preserve valid incident delays. Counts may overlap.",
     }
     return valid, quality
 
@@ -88,6 +94,7 @@ def _summary() -> tuple[pd.DataFrame, dict[str, object]]:
     weekly.loc[weekly["incident_days"].gt(0), "verdict"] = "INCIDENT_LATE"
     weekly.loc[weekly["persistent_late"], "verdict"] = "PERSISTENT_LATE"
     weekly["worst_rank"] = weekly["total_positive_delay_min"].rank(method="first", ascending=False).astype(int)
+    weekly["positive_delay_per_trip_min"] = weekly["total_positive_delay_min"] / weekly["trips"]
     return weekly.sort_values("worst_rank"), quality
 
 
@@ -98,7 +105,7 @@ server = MCPServer("cityflo-route-lateness")
 def weekly_verdicts() -> str:
     """Return a complete, privacy-safe route verdict table and worst-three ranking."""
     summary, quality = _summary()
-    columns = ["worst_rank", "verdict", "trips", "median_lateness_min", "p90_lateness_min", "material_late_trips", "total_positive_delay_min", "days_over_5_min_median", "incident_days"]
+    columns = ["worst_rank", "verdict", "trips", "median_lateness_min", "p90_lateness_min", "material_late_trips", "total_positive_delay_min", "positive_delay_per_trip_min", "days_over_5_min_median", "incident_days"]
     records = summary.reset_index()[["route", *columns]].round(1).to_dict(orient="records")
     return json.dumps({
         "method": "Lateness = actual arrival - (scheduled departure + applicable runtime). Worst-three ranks valid-route total positive delay; verdict separates persistent from incident lateness.",
